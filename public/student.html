@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Where is my bus? · JCER Bus Tracker</title>
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+      :root {
+        --ink: #0c1424;
+        --card: #14203a;
+        --line: #26365a;
+        --paper: #f4f1ea;
+        --amber: #f6b93b;
+        --mute: #b6c2d6;
+        --teal: #4fd1c5;
+        --red: #ff7a7a;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        font-family:
+          system-ui,
+          -apple-system,
+          "Segoe UI",
+          Roboto,
+          sans-serif;
+        background: var(--ink);
+        color: var(--paper);
+      }
+      #map {
+        position: absolute;
+        inset: 0;
+      }
+      .sheet {
+        position: absolute;
+        left: 12px;
+        right: 12px;
+        bottom: 12px;
+        z-index: 1000;
+        max-width: 480px;
+        margin: 0 auto;
+        padding: 14px;
+        border-radius: 20px;
+        background: rgba(12, 20, 36, 0.95);
+        border: 1px solid var(--line);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        max-height: 72vh;
+        overflow: auto;
+      }
+      .top {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      select {
+        flex: 1;
+        min-width: 0;
+        font: inherit;
+        padding: 11px;
+        border-radius: 12px;
+        border: 1px solid var(--line);
+        background: var(--card);
+        color: var(--paper);
+      }
+      .badge {
+        font-weight: 700;
+        font-size: 0.85rem;
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: var(--card);
+        color: var(--mute);
+        white-space: nowrap;
+      }
+      .badge.live {
+        background: var(--teal);
+        color: var(--ink);
+      }
+      .badge.off {
+        background: var(--red);
+        color: var(--ink);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+      }
+      .grid div {
+        padding: 9px;
+        border-radius: 12px;
+        background: var(--card);
+      }
+      .grid small {
+        display: block;
+        color: var(--mute);
+        font-size: 0.72rem;
+        margin-bottom: 3px;
+      }
+      .grid b {
+        font-size: 1rem;
+        font-variant-numeric: tabular-nums;
+      }
+      .msg {
+        margin: 0;
+        color: var(--paper);
+        font-size: 0.92rem;
+        line-height: 1.45;
+      }
+      .sub {
+        margin: 0;
+        color: var(--mute);
+        font-size: 0.85rem;
+        line-height: 1.4;
+      }
+      details {
+        border-radius: 12px;
+        background: var(--card);
+        padding: 10px 12px;
+      }
+      summary {
+        cursor: pointer;
+        font-weight: 600;
+        font-size: 0.92rem;
+      }
+      ol {
+        margin: 10px 0 0;
+        padding: 0;
+        list-style: none;
+        max-height: 30vh;
+        overflow: auto;
+      }
+      li {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 8px 6px;
+        border-radius: 8px;
+        font-size: 0.88rem;
+        cursor: pointer;
+      }
+      li span:last-child {
+        color: var(--mute);
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      li.mine {
+        background: rgba(246, 185, 59, 0.18);
+      }
+      li.mapped::before {
+        content: "●";
+        color: var(--teal);
+        margin-right: 6px;
+        font-size: 0.7rem;
+      }
+      .bus-pin span {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        background: var(--amber);
+        color: var(--ink);
+        font-weight: 800;
+        font-size: 0.9rem;
+        border: 3px solid var(--ink);
+        box-shadow: 0 0 0 3px rgba(246, 185, 59, 0.45);
+      }
+      .bus-pin.off span {
+        background: #8a93a6;
+        box-shadow: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="map"></div>
+    <div class="sheet">
+      <div class="top">
+        <select id="routeSel" aria-label="Choose your route">
+          <option>Loading…</option>
+        </select>
+        <span class="badge" id="badge">Connecting</span>
+      </div>
+      <select id="stopSel" aria-label="Choose your pickup stop"></select>
+      <p class="msg" id="sched">Choose your route and pickup stop.</p>
+      <div class="grid">
+        <div><small>Bus updated</small><b id="updated">–</b></div>
+        <div><small>Bus speed</small><b id="speed">–</b></div>
+        <div><small>Bus to your stop</small><b id="dist">–</b></div>
+      </div>
+      <p class="sub" id="msg"></p>
+      <details>
+        <summary>Full stop list and timings</summary>
+        <ol id="stopList"></ol>
+      </details>
+      <p class="sub" id="note"></p>
+    </div>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+      (() => {
+        const $ = (id) => document.getElementById(id);
+        const routeSel = $("routeSel"),
+          stopSel = $("stopSel"),
+          badge = $("badge");
+        const STALE_MS = 30000;
+        const routes = new Map(),
+          buses = new Map(),
+          markers = new Map();
+        let routeId = "",
+          stopIdx = 0,
+          fitted = "";
+
+        const map = L.map("map").setView([15.8497, 74.4977], 12); // Belagavi
+        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          maxZoom: 19,
+          attribution: "&copy; OpenStreetMap contributors",
+        }).addTo(map);
+        const stopLayer = L.layerGroup().addTo(map);
+
+        // ---- helpers -------------------------------------------------------------
+        const isLive = (b) => b && b.active && Date.now() - b.time < STALE_MS;
+
+        function haversineKm(lat1, lng1, lat2, lng2) {
+          const rad = (d) => (d * Math.PI) / 180;
+          const dLat = rad(lat2 - lat1),
+            dLng = rad(lng2 - lng1);
+          const a =
+            Math.sin(dLat / 2) ** 2 +
+            Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLng / 2) ** 2;
+          return 6371 * 2 * Math.asin(Math.sqrt(a));
+        }
+
+        function ago(ms) {
+          const s = Math.max(0, Math.round(ms / 1000));
+          if (s < 60) return s + "s ago";
+          const m = Math.round(s / 60);
+          return m < 60 ? m + " min ago" : Math.round(m / 60) + " h ago";
+        }
+
+        // "8:15 AM" -> minutes since midnight, and back, for "be there by" times.
+        function toMin(t) {
+          const m = /^(\d{1,2}):(\d{2}) (AM|PM)$/.exec(t);
+          if (!m) return null;
+          return (
+            ((Number(m[1]) % 12) + (m[3] === "PM" ? 12 : 0)) * 60 + Number(m[2])
+          );
+        }
+        function fmt(min) {
+          const h24 = Math.floor(min / 60),
+            mm = String(min % 60).padStart(2, "0");
+          return (
+            ((h24 + 11) % 12) + 1 + ":" + mm + " " + (h24 >= 12 ? "PM" : "AM")
+          );
+        }
+
+        const busIcon = (n, off) =>
+          L.divIcon({
+            className: "bus-pin" + (off ? " off" : ""),
+            html: "<span>" + String(n) + "</span>",
+            iconSize: [34, 34],
+            iconAnchor: [17, 17],
+          });
+
+        // ---- routes and stops --------------------------------------------------------
+        function drawStops(fit) {
+          stopLayer.clearLayers();
+          const r = routes.get(routeId);
+          if (!r) return;
+          const pts = [];
+          r.stops.forEach((s, i) => {
+            if (s.lat == null) return;
+            pts.push([s.lat, s.lng]);
+            const mine = i === stopIdx;
+            L.circleMarker([s.lat, s.lng], {
+              radius: mine ? 11 : 6,
+              color: mine ? "#4fd1c5" : "#f6b93b",
+              fillColor: mine ? "#4fd1c5" : "#f6b93b",
+              fillOpacity: 0.9,
+              weight: 2,
+            })
+              .bindTooltip(i + 1 + ". " + s.name + " · " + s.time)
+              .addTo(stopLayer);
+          });
+          if (pts.length > 1)
+            L.polyline(pts, {
+              color: "#f6b93b",
+              weight: 3,
+              opacity: 0.6,
+              dashArray: "6 8",
+            }).addTo(stopLayer);
+          if (fit && pts.length && fitted !== routeId) {
+            map.fitBounds(L.latLngBounds(pts).pad(0.2));
+            fitted = routeId;
+          }
+        }
+
+        function fillStopSelect() {
+          const r = routes.get(routeId);
+          stopSel.textContent = "";
+          const list = $("stopList");
+          list.textContent = "";
+          if (!r) return;
+          r.stops.forEach((s, i) => {
+            const o = document.createElement("option");
+            o.value = String(i);
+            o.textContent = i + 1 + ". " + s.name + " · " + s.time;
+            stopSel.appendChild(o);
+
+            const li = document.createElement("li");
+            li.className =
+              (s.lat != null ? "mapped " : "") + (i === stopIdx ? "mine" : "");
+            const a = document.createElement("span");
+            a.textContent = i + 1 + ". " + s.name;
+            const b = document.createElement("span");
+            b.textContent = s.time;
+            li.append(a, b);
+            li.addEventListener("click", () => {
+              stopIdx = i;
+              saveChoice();
+              stopSel.value = String(i);
+              fillStopSelect();
+              drawStops(false);
+              render();
+            });
+            list.appendChild(li);
+          });
+          stopSel.value = String(stopIdx);
+        }
+
+        function saveChoice() {
+          try {
+            localStorage.setItem("jcer.sRoute", routeId);
+            localStorage.setItem("jcer.sStop", String(stopIdx));
+          } catch (e) {
+            /* ignore */
+          }
+        }
+
+        function chooseRoute(id, keepStop) {
+          routeId = id;
+          const r = routes.get(id);
+          if (!keepStop) stopIdx = 0;
+          if (r && stopIdx >= r.stops.length) stopIdx = 0;
+          routeSel.value = id;
+          saveChoice();
+          fillStopSelect();
+          drawStops(true);
+          const b = buses.get(id);
+          if (b && fitted !== routeId) {
+            map.setView([b.lat, b.lng], 15);
+            fitted = routeId;
+          }
+          render();
+        }
+
+        // ---- live buses ----------------------------------------------------------------
+        function upsert(b) {
+          const prev = buses.get(b.busId);
+          b.avg = prev ? prev.avg : 0;
+          if (b.speed > 3)
+            b.avg = b.avg ? 0.7 * b.avg + 0.3 * b.speed : b.speed;
+          buses.set(b.busId, b);
+          const r = routes.get(b.busId);
+          const n = r ? r.n : "?";
+          let m = markers.get(b.busId);
+          if (!m) {
+            m = L.marker([b.lat, b.lng], {
+              icon: busIcon(n, !isLive(b)),
+            }).addTo(map);
+            m.bindTooltip(r ? "Route " + r.n + " · " + r.bus : b.busId);
+            markers.set(b.busId, m);
+          } else {
+            m.setLatLng([b.lat, b.lng]);
+            m.setIcon(busIcon(n, !isLive(b)));
+          }
+          render();
+        }
+
+        // ---- the info panel -----------------------------------------------------------
+        function render() {
+          const r = routes.get(routeId);
+          if (!r) return;
+          const s = r.stops[stopIdx];
+          const b = buses.get(routeId);
+          const live = isLive(b);
+
+          badge.textContent = !b
+            ? "Not started"
+            : live
+              ? "Live"
+              : b.active
+                ? "No signal"
+                : "Trip ended";
+          badge.className =
+            "badge " + (live ? "live" : b && !live ? "off" : "");
+
+          const t = toMin(s.time);
+          $("sched").textContent =
+            t == null
+              ? s.name
+              : "Pickup at " +
+                s.time +
+                ". Be at the stop by " +
+                fmt(t - 10) +
+                ".";
+
+          $("updated").textContent = b ? ago(Date.now() - b.time) : "–";
+          $("speed").textContent = live ? Math.round(b.speed) + " km/h" : "–";
+
+          const msg = $("msg");
+          if (!b) {
+            $("dist").textContent = "–";
+            msg.textContent = "Bus " + r.bus + " has not started its trip yet.";
+          } else if (!live) {
+            $("dist").textContent = "–";
+            msg.textContent = b.active
+              ? "We have not heard from the bus for a while."
+              : "This bus is not on a trip right now.";
+          } else if (s.lat == null) {
+            $("dist").textContent = "–";
+            msg.textContent =
+              "The bus is live on the map. This stop has no saved location yet, so the distance cannot be shown.";
+          } else {
+            const km = haversineKm(b.lat, b.lng, s.lat, s.lng);
+            $("dist").textContent =
+              km < 1 ? Math.round(km * 1000) + " m" : km.toFixed(1) + " km";
+            const speed = b.avg > 3 ? b.avg : 25; // fall back to 25 km/h when slow or stopped
+            const min = Math.max(1, Math.round((km / speed) * 60));
+            msg.textContent =
+              "Rough ETA: about " +
+              min +
+              " min (straight-line distance, so the real road may be longer).";
+          }
+          $("note").textContent =
+            (r.remark ? r.remark + ". " : "") + "Bus number " + r.bus + ".";
+        }
+
+        routeSel.addEventListener("change", () =>
+          chooseRoute(routeSel.value, false),
+        );
+        stopSel.addEventListener("change", () => {
+          stopIdx = Number(stopSel.value);
+          saveChoice();
+          fillStopSelect();
+          drawStops(false);
+          render();
+        });
+
+        // ---- start up ----------------------------------------------------------------------
+        fetch("/api/routes")
+          .then((r) => r.json())
+          .then((d) => {
+            routeSel.textContent = "";
+            for (const r of d.routes) {
+              routes.set(r.id, r);
+              const o = document.createElement("option");
+              o.value = r.id;
+              o.textContent = "Route " + r.n + " · " + r.name;
+              routeSel.appendChild(o);
+            }
+            let saved = "",
+              savedStop = 0;
+            try {
+              saved = localStorage.getItem("jcer.sRoute") || "";
+              savedStop = Number(localStorage.getItem("jcer.sStop")) || 0;
+            } catch (e) {
+              /* ignore */
+            }
+            stopIdx = savedStop;
+            chooseRoute(routes.has(saved) ? saved : d.routes[0].id, true);
+
+            const es = new EventSource("/api/stream");
+            es.addEventListener("snapshot", (e) => {
+              JSON.parse(e.data).forEach(upsert);
+              render();
+            });
+            es.addEventListener("bus", (e) => upsert(JSON.parse(e.data)));
+            es.addEventListener("route", (e) => {
+              const r = JSON.parse(e.data);
+              routes.set(r.id, r);
+              if (r.id === routeId) {
+                fillStopSelect();
+                drawStops(true);
+                render();
+              }
+            });
+            es.onerror = () => {
+              badge.textContent = "Reconnecting";
+              badge.className = "badge";
+            };
+          })
+          .catch(() => {
+            badge.textContent = "Offline";
+            badge.className = "badge off";
+          });
+
+        setInterval(() => {
+          for (const [id, b] of buses) {
+            const r = routes.get(id);
+            markers.get(id).setIcon(busIcon(r ? r.n : "?", !isLive(b)));
+          }
+          render();
+        }, 1000);
+      })();
+    </script>
+  </body>
+</html>

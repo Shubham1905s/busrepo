@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Driver · JCER Bus Tracker</title>
+<style>
+  :root { --ink:#0c1424; --card:#14203a; --line:#26365a; --paper:#f4f1ea; --amber:#f6b93b; --mute:#b6c2d6; --teal:#4fd1c5; --red:#ff7a7a; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; padding:20px; background:var(--ink); color:var(--paper);
+         font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+  main { max-width:480px; margin:0 auto; display:flex; flex-direction:column; gap:16px; }
+  h1 { margin:8px 0 0; font-size:1.8rem; letter-spacing:-0.02em; }
+  h1 span { color:var(--amber); }
+  h2 { margin:0; font-size:1.1rem; }
+  label { display:flex; flex-direction:column; gap:6px; color:var(--mute); font-size:.95rem; }
+  input, select { font:inherit; padding:14px; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--paper); }
+  input:disabled, select:disabled { opacity:.6; }
+  button { font:inherit; font-weight:700; font-size:1.25rem; padding:20px; border:0; border-radius:16px;
+           background:var(--amber); color:var(--ink); cursor:pointer; }
+  button.stop { background:var(--red); }
+  button.small { font-size:1rem; padding:14px; background:var(--card); color:var(--amber); border:1px solid var(--amber); }
+  .status { padding:14px 16px; border-radius:12px; background:var(--card); border:1px solid var(--line); color:var(--mute); }
+  .status.ok { border-color:var(--teal); color:var(--teal); }
+  .status.bad { border-color:var(--red); color:var(--red); }
+  dl { margin:0; display:grid; grid-template-columns:1fr auto; gap:8px 16px; padding:16px; border-radius:12px; background:var(--card); border:1px solid var(--line); }
+  dt { color:var(--mute); }
+  dd { margin:0; font-variant-numeric:tabular-nums; }
+  .note { color:var(--mute); font-size:.9rem; line-height:1.5; margin:0; }
+  details { padding:16px; border-radius:12px; background:var(--card); border:1px solid var(--line); }
+  details > * + * { margin-top:12px; }
+  summary { cursor:pointer; font-weight:700; }
+  #https { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Driver <span>trip</span></h1>
+  <p class="status bad" id="https">GPS needs a secure (HTTPS) page. Open this app through an https:// link.</p>
+  <label>Your route
+    <select id="route"><option value="">Loading routes…</option></select>
+  </label>
+  <label>Driver key
+    <input id="key" type="password" autocomplete="off">
+  </label>
+  <button id="toggle" type="button">Start trip</button>
+  <div class="status" id="status">Not sharing location</div>
+  <dl>
+    <dt>Last point sent</dt><dd id="last">–</dd>
+    <dt>Speed</dt><dd id="speed">–</dd>
+    <dt>GPS accuracy</dt><dd id="acc">–</dd>
+    <dt>Points waiting to send</dt><dd id="queue">0</dd>
+  </dl>
+  <p class="note">Keep this page open with the screen on while driving. If the signal drops, points are saved on the phone and sent when it returns.</p>
+
+  <details>
+    <summary>Set up stop locations (one time)</summary>
+    <p class="note">Stand at a pickup stop, choose it below and tap save. Students then see the stop on the map and how far the bus is from it.</p>
+    <label>Pickup stop
+      <select id="stopPick"></select>
+    </label>
+    <button class="small" id="saveStop" type="button">Save my current location as this stop</button>
+    <div class="status" id="stopMsg">No stop saved in this session</div>
+  </details>
+</main>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const routeEl = $('route'), keyEl = $('key'), btn = $('toggle'), statusEl = $('status');
+  const lastEl = $('last'), speedEl = $('speed'), accEl = $('acc'), queueEl = $('queue');
+  const stopPick = $('stopPick'), stopMsg = $('stopMsg');
+  const SEND_EVERY_MS = 3000;
+  let routes = new Map();
+  let watchId = null, wakeLock = null, lastQueued = 0, queue = [], flushing = false, running = false;
+
+  if (!window.isSecureContext) $('https').style.display = 'block';
+
+  function setStatus(text, ok) {
+    statusEl.textContent = text;
+    statusEl.className = 'status' + (ok === true ? ' ok' : ok === false ? ' bad' : '');
+  }
+
+  // ---- Load the routes -----------------------------------------------------
+  function fillStops() {
+    stopPick.textContent = '';
+    const r = routes.get(routeEl.value);
+    if (!r) return;
+    r.stops.forEach((s, i) => {
+      const o = document.createElement('option');
+      o.value = String(i);
+      o.textContent = (i + 1) + '. ' + s.name + (s.lat != null ? ' ✓' : '');
+      stopPick.appendChild(o);
+    });
+  }
+
+  fetch('/api/routes').then((r) => r.json()).then((d) => {
+    routeEl.textContent = '';
+    const first = document.createElement('option');
+    first.value = ''; first.textContent = 'Choose your route';
+    routeEl.appendChild(first);
+    for (const r of d.routes) {
+      routes.set(r.id, r);
+      const o = document.createElement('option');
+      o.value = r.id;
+      o.textContent = 'Route ' + r.n + ' · ' + r.name + ' (' + r.bus + ')';
+      routeEl.appendChild(o);
+    }
+    try {
+      routeEl.value = localStorage.getItem('jcer.route') || '';
+      keyEl.value = localStorage.getItem('jcer.key') || '';
+    } catch (e) { /* storage may be blocked */ }
+    fillStops();
+  }).catch(() => setStatus('Could not load routes. Check the connection.', false));
+
+  routeEl.addEventListener('change', fillStops);
+
+  // ---- Sending the position --------------------------------------------------
+  async function post(path, payload) {
+    const res = await fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-driver-key': keyEl.value },
+      body: JSON.stringify(payload),
+    });
+    if (res.status === 401) throw Object.assign(new Error('Wrong driver key'), { fatal: true });
+    if (res.status === 400) throw Object.assign(new Error('Server rejected the data'), { fatal: true });
+    if (!res.ok) throw new Error('Server error ' + res.status);
+  }
+
+  async function flush() {
+    if (flushing) return;
+    flushing = true;
+    try {
+      while (queue.length) {
+        await post('/api/location', queue[0]);
+        queue.shift();
+        lastEl.textContent = new Date().toLocaleTimeString();
+        setStatus('Sharing location', true);
+      }
+    } catch (e) {
+      if (e.fatal) stop(e.message);
+      else setStatus('Weak signal: saving points on the phone', false);
+    } finally {
+      flushing = false;
+      queueEl.textContent = String(queue.length);
+    }
+  }
+
+  function onPosition(pos) {
+    const c = pos.coords;
+    const kmh = c.speed != null && c.speed >= 0 ? c.speed * 3.6 : 0;
+    accEl.textContent = Math.round(c.accuracy) + ' m';
+    speedEl.textContent = Math.round(kmh) + ' km/h';
+    const now = Date.now();
+    if (now - lastQueued < SEND_EVERY_MS) return;
+    lastQueued = now;
+    queue.push({
+      busId: routeEl.value,
+      lat: c.latitude,
+      lng: c.longitude,
+      speed: kmh,
+      heading: c.heading != null && !Number.isNaN(c.heading) ? c.heading : null,
+      time: pos.timestamp,
+    });
+    if (queue.length > 100) queue.shift();
+    queueEl.textContent = String(queue.length);
+    flush();
+  }
+
+  function onError(err) {
+    if (err.code === 1) stop('Location permission denied. Allow location and try again.');
+    else setStatus('GPS signal lost, retrying…', false);
+  }
+
+  async function requestWakeLock() {
+    try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); }
+    catch (e) { /* not supported or refused */ }
+  }
+
+  async function start() {
+    if (!routeEl.value) return setStatus('Choose your route first', false);
+    if (!keyEl.value) return setStatus('Enter the driver key', false);
+    if (!('geolocation' in navigator)) return setStatus('This browser has no GPS', false);
+    try {
+      localStorage.setItem('jcer.route', routeEl.value);
+      localStorage.setItem('jcer.key', keyEl.value);
+    } catch (e) { /* ignore */ }
+    running = true;
+    lastQueued = 0;
+    btn.textContent = 'Stop trip';
+    btn.classList.add('stop');
+    routeEl.disabled = keyEl.disabled = true;
+    setStatus('Waiting for GPS…');
+    watchId = navigator.geolocation.watchPosition(onPosition, onError,
+      { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
+    requestWakeLock();
+  }
+
+  async function stop(message) {
+    if (!running) return;
+    running = false;
+    if (watchId != null) navigator.geolocation.clearWatch(watchId);
+    watchId = null;
+    try { if (wakeLock) await wakeLock.release(); } catch (e) { /* ignore */ }
+    wakeLock = null;
+    queue = [];
+    queueEl.textContent = '0';
+    btn.textContent = 'Start trip';
+    btn.classList.remove('stop');
+    routeEl.disabled = keyEl.disabled = false;
+    setStatus(message || 'Trip ended', message ? false : null);
+    try { await post('/api/stop', { busId: routeEl.value }); } catch (e) { /* ignore */ }
+  }
+
+  btn.addEventListener('click', () => (running ? stop() : start()));
+  document.addEventListener('visibilitychange', () => {
+    if (running && document.visibilityState === 'visible') requestWakeLock();
+  });
+
+  // ---- Save a stop location --------------------------------------------------
+  function setStopMsg(text, ok) {
+    stopMsg.textContent = text;
+    stopMsg.className = 'status' + (ok === true ? ' ok' : ok === false ? ' bad' : '');
+  }
+
+  $('saveStop').addEventListener('click', () => {
+    if (!routeEl.value) return setStopMsg('Choose your route first', false);
+    if (!keyEl.value) return setStopMsg('Enter the driver key above', false);
+    if (!('geolocation' in navigator)) return setStopMsg('This browser has no GPS', false);
+    const idx = Number(stopPick.value);
+    setStopMsg('Reading GPS…');
+    navigator.geolocation.getCurrentPosition(async (pos) => {
+      const c = pos.coords;
+      if (c.accuracy > 50) return setStopMsg('GPS is only accurate to ' + Math.round(c.accuracy) + ' m. Wait a few seconds and try again.', false);
+      try {
+        await post('/api/stop-location', { routeId: routeEl.value, index: idx, lat: c.latitude, lng: c.longitude });
+        const r = routes.get(routeEl.value);
+        r.stops[idx].lat = c.latitude; r.stops[idx].lng = c.longitude;
+        fillStops();
+        stopPick.value = String(Math.min(idx + 1, r.stops.length - 1));
+        setStopMsg('Saved: ' + r.stops[idx].name, true);
+      } catch (e) { setStopMsg(e.message, false); }
+    }, () => setStopMsg('Could not read GPS. Allow location and use an https:// link.', false),
+    { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  });
+})();
+</script>
+</body>
+</html>
