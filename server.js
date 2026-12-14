@@ -1,228 +1,274 @@
-'use strict';
-// JCER Bus Tracker: zero-dependency server (Node 16+).
-// Run:  node server.js        (optional: PORT=8080 DRIVER_KEY=mysecret node server.js)
-
+// JCER Bus Tracker - zero-dependency Node server (Node 18+).
+// Run: ADMIN_KEY=secret node server.js
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const PORT = Number(process.env.PORT) || 3000;
-const DRIVER_KEY = process.env.DRIVER_KEY || 'jcer123';
-const PUBLIC_DIR = path.join(__dirname, 'public');
+const PORT = process.env.PORT || 3000;
+const ADMIN_KEY = process.env.ADMIN_KEY || 'admin123';
+const SHARED_DRIVER_KEY = process.env.DRIVER_KEY || '';   // optional: one key that works for any route
 const DATA_DIR = path.join(__dirname, 'data');
-const COORDS_FILE = path.join(DATA_DIR, 'stop-coords.json');
-const MAX_BODY = 10 * 1024;
+const PUBLIC = path.join(__dirname, 'public');
 
-// ---- Routes (from the college transport sheet) ---------------------------
-const routeData = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'routes.json'), 'utf8'));
-const routes = new Map(); // id -> { id, n, name, bus, remark, stops: [{ name, time, lat, lng }] }
-for (const r of routeData.routes) {
-  routes.set(r.id, {
-    id: r.id, n: r.n, name: r.name, bus: r.bus, remark: r.remark || '',
-    stops: r.stops.map(([name, time]) => ({ name, time, lat: null, lng: null })),
-  });
-}
-
-// Stop coordinates are saved by drivers standing at each stop (see driver page).
-try {
-  const saved = JSON.parse(fs.readFileSync(COORDS_FILE, 'utf8'));
-  for (const [rid, stops] of Object.entries(saved)) {
-    const route = routes.get(rid);
-    if (!route) continue;
-    for (const [i, c] of Object.entries(stops)) {
-      const stop = route.stops[Number(i)];
-      if (stop && Number.isFinite(c.lat) && Number.isFinite(c.lng)) { stop.lat = c.lat; stop.lng = c.lng; }
-    }
-  }
-} catch (e) { /* no saved coordinates yet */ }
-
-function saveCoords() {
-  const out = {};
-  for (const r of routes.values()) {
-    r.stops.forEach((s, i) => {
-      if (s.lat != null) (out[r.id] = out[r.id] || {})[i] = { lat: s.lat, lng: s.lng };
-    });
-  }
-  const tmp = COORDS_FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(out, null, 2));
-  fs.renameSync(tmp, COORDS_FILE);
-}
-
-// ---- Live state ----------------------------------------------------------
-const buses = new Map();   // routeId -> { busId, lat, lng, speed, heading, time, active }
-const clients = new Set(); // open SSE responses
-
-const TYPES = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.ico': 'image/x-icon',
+if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR);
+const load = (name, fallback) => { try { return JSON.parse(fs.readFileSync(path.join(DATA_DIR, name), 'utf8')); } catch { return fallback; } };
+const save = (name, obj) => {
+  const f = path.join(DATA_DIR, name);
+  fs.writeFileSync(f + '.tmp', JSON.stringify(obj, null, 2));
+  fs.renameSync(f + '.tmp', f);
 };
 
-function sendJson(res, status, body) {
-  res.writeHead(status, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store',
-    'X-Content-Type-Options': 'nosniff',
+let routes = load('routes.json', null) || JSON.parse(fs.readFileSync(path.join(__dirname, 'routes.json'), 'utf8'));
+let drivers = load('drivers.json', []);
+let notice = load('notice.json', { text: '', updatedAt: null });
+let trips = load('trips.json', []);
+save('routes.json', routes);
+
+const live = {};      // routeId -> { active, startedAt, seen, last, driver }
+const current = {};   // routeId -> trip record in progress
+const clients = {};   // routeId -> Set(res)
+
+// ---------- helpers ----------
+const send = (res, code, obj) => {
+  res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(obj));
+};
+const readBody = (req) => new Promise((resolve) => {
+  let b = '';
+  req.on('data', (c) => { b += c; if (b.length > 1e6) req.destroy(); });
+  req.on('end', () => { try { resolve(JSON.parse(b || '{}')); } catch { resolve({}); } });
+});
+const broadcast = (routeId) => {
+  const s = live[routeId];
+  const msg = `data: ${JSON.stringify(s ? { active: s.active, startedAt: s.startedAt, last: s.last } : { active: false })}\n\n`;
+  (clients[routeId] || []).forEach((r) => r.write(msg));
+};
+const num = (v, max) => (v === null || v === '' || v === undefined || !Number.isFinite(+v) || Math.abs(+v) > max ? null : +v);
+const newId = (p) => p + crypto.randomBytes(4).toString('hex');
+const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+
+// brute-force guard: 20 bad keys per 10 minutes per IP
+const fails = new Map();
+const ipOf = (req) => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+const blocked = (req) => { const f = fails.get(ipOf(req)); return !!f && f.n >= 20 && Date.now() - f.t < 600000; };
+const noteFail = (req) => {
+  const k = ipOf(req), f = fails.get(k);
+  if (!f || Date.now() - f.t > 600000) fails.set(k, { n: 1, t: Date.now() }); else f.n++;
+};
+
+function isAdmin(req, res) {
+  if (blocked(req)) { send(res, 429, { error: 'Too many wrong keys. Try again in 10 minutes.' }); return false; }
+  if (!same(req.headers['x-admin-key'] || '', ADMIN_KEY)) { noteFail(req); send(res, 401, { error: 'Wrong admin key' }); return false; }
+  return true;
+}
+
+// returns { name } if the key may drive this route, else null
+function driverFor(b) {
+  if (!routes.some((r) => r.id === b.routeId)) return null;
+  const key = String(b.key || '');
+  if (!key) return null;
+  const d = drivers.find((x) => same(x.key, key));
+  if (d) return d.routeId && d.routeId !== b.routeId ? null : { name: d.name };
+  if (SHARED_DRIVER_KEY && same(SHARED_DRIVER_KEY, key)) return { name: 'Shared key' };
+  return null;
+}
+function driverAuth(req, res, b) {
+  if (blocked(req)) { send(res, 429, { error: 'Too many wrong keys. Try again in 10 minutes.' }); return null; }
+  const d = driverFor(b);
+  if (!d) { noteFail(req); send(res, 401, { error: 'Wrong driver key or route' }); return null; }
+  return d;
+}
+
+function endTrip(routeId, reason) {
+  const s = live[routeId];
+  if (s) { s.active = false; broadcast(routeId); }
+  const t = current[routeId];
+  if (t) { t.endedAt = Date.now(); t.reason = reason; delete current[routeId]; save('trips.json', trips); }
+}
+
+// ---------- validation for admin edits ----------
+function cleanRoutes(arr) {
+  if (!Array.isArray(arr) || arr.length < 1 || arr.length > 50) return null;
+  const ids = new Set();
+  return arr.map((r) => {
+    let id = typeof r.id === 'string' && /^[a-z0-9_-]{1,20}$/i.test(r.id) ? r.id : newId('r');
+    while (ids.has(id)) id += 'x';
+    ids.add(id);
+    const stops = (Array.isArray(r.stops) ? r.stops : []).slice(0, 60).map((s) => ({
+      name: String(s.name || '').trim().slice(0, 80) || 'Stop',
+      time: String(s.time || '').trim().slice(0, 10),
+      lat: num(s.lat, 90), lng: num(s.lng, 180),
+    }));
+    return { id, name: String(r.name || '').trim().slice(0, 60) || 'Route', stops };
   });
-  res.end(JSON.stringify(body));
 }
-
-function broadcast(event, data) {
-  const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-  for (const res of clients) res.write(msg);
-}
-
-function readJson(req) {
-  return new Promise((resolve, reject) => {
-    let size = 0;
-    const chunks = [];
-    req.on('data', (chunk) => {
-      size += chunk.length;
-      if (size > MAX_BODY) { reject(new Error('too_large')); req.destroy(); return; }
-      chunks.push(chunk);
-    });
-    req.on('end', () => {
-      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); }
-      catch (e) { reject(new Error('bad_json')); }
-    });
-    req.on('error', reject);
-  });
-}
-
-function keyOk(provided) {
-  const a = Buffer.from(String(provided || ''));
-  const b = Buffer.from(DRIVER_KEY);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
-}
-
-const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
-
-async function handleApi(req, res, pathname) {
-  if (req.method === 'GET' && pathname === '/api/routes') {
-    return sendJson(res, 200, { college: routeData.college, note: routeData.note, routes: [...routes.values()] });
+function cleanDrivers(arr) {
+  if (!Array.isArray(arr) || arr.length > 200) return { error: 'Bad driver list' };
+  const keys = new Set(), ids = new Set(), out = [];
+  for (const d of arr) {
+    const name = String(d.name || '').trim().slice(0, 60);
+    if (!name) return { error: 'Every driver needs a name' };
+    const key = String(d.key || '').trim() || crypto.randomBytes(4).toString('hex');
+    if (key.length < 6 || key.length > 40) return { error: `Key for ${name} must be 6 to 40 characters` };
+    if (keys.has(key)) return { error: `Two drivers share the key ${key}` };
+    keys.add(key);
+    let id = typeof d.id === 'string' && /^[a-z0-9_-]{1,20}$/i.test(d.id) ? d.id : newId('d');
+    while (ids.has(id)) id += 'x';
+    ids.add(id);
+    out.push({ id, name, phone: String(d.phone || '').trim().slice(0, 20), key,
+      routeId: routes.some((r) => r.id === d.routeId) ? d.routeId : null });
   }
+  return { drivers: out };
+}
 
-  if (req.method === 'GET' && pathname === '/api/buses') {
-    return sendJson(res, 200, [...buses.values()]);
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+
+http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+  const p = url.pathname;
+  const M = req.method;
+
+  // ---------- public (students) ----------
+  if (p === '/api/routes' && M === 'GET') return send(res, 200, routes);
+  if (p === '/api/notice' && M === 'GET') return send(res, 200, notice);
+  if (p.startsWith('/api/live/') && M === 'GET') {
+    const s = live[p.split('/')[3]];
+    return send(res, 200, s ? { active: s.active, startedAt: s.startedAt, last: s.last } : { active: false });
   }
-
-  if (req.method === 'GET' && pathname === '/api/stream') {
-    res.writeHead(200, {
-      'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache, no-transform',
-      Connection: 'keep-alive',
-      'X-Accel-Buffering': 'no',
-    });
-    res.write(`event: snapshot\ndata: ${JSON.stringify([...buses.values()])}\n\n`);
-    clients.add(res);
-    req.on('close', () => clients.delete(res));
+  if (p.startsWith('/api/stream/') && M === 'GET') {
+    const id = p.split('/')[3];
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+    const s = live[id];
+    res.write(`data: ${JSON.stringify(s ? { active: s.active, startedAt: s.startedAt, last: s.last } : { active: false })}\n\n`);
+    (clients[id] = clients[id] || new Set()).add(res);
+    const ping = setInterval(() => res.write(': ping\n\n'), 25000);
+    req.on('close', () => { clearInterval(ping); clients[id] && clients[id].delete(res); });
     return;
   }
 
-  const driverPaths = ['/api/location', '/api/stop', '/api/stop-location'];
-  if (req.method === 'POST' && driverPaths.includes(pathname)) {
-    let body;
-    try { body = await readJson(req); }
-    catch (e) { return sendJson(res, e.message === 'too_large' ? 413 : 400, { error: e.message }); }
-    if (!keyOk(req.headers['x-driver-key'])) return sendJson(res, 401, { error: 'bad_key' });
-
-    const rid = String(body.busId || body.routeId || '');
-    const route = routes.get(rid);
-    if (!route) return sendJson(res, 400, { error: 'bad_route' });
-
-    // Save the GPS position of one pickup stop.
-    if (pathname === '/api/stop-location') {
-      const i = body.index;
-      if (!Number.isInteger(i) || i < 0 || i >= route.stops.length) return sendJson(res, 400, { error: 'bad_stop' });
-      if (!isNum(body.lat) || body.lat < -90 || body.lat > 90) return sendJson(res, 400, { error: 'bad_lat' });
-      if (!isNum(body.lng) || body.lng < -180 || body.lng > 180) return sendJson(res, 400, { error: 'bad_lng' });
-      route.stops[i].lat = body.lat;
-      route.stops[i].lng = body.lng;
-      try { saveCoords(); } catch (e) { return sendJson(res, 500, { error: 'could_not_save' }); }
-      broadcast('route', route);
-      return sendJson(res, 200, { ok: true });
-    }
-
-    const now = Date.now();
-    const prev = buses.get(rid);
-
-    if (pathname === '/api/stop') {
-      if (prev) {
-        const stopped = { ...prev, active: false, time: now };
-        buses.set(rid, stopped);
-        broadcast('bus', stopped);
-      }
-      return sendJson(res, 200, { ok: true });
-    }
-
-    if (!isNum(body.lat) || body.lat < -90 || body.lat > 90) return sendJson(res, 400, { error: 'bad_lat' });
-    if (!isNum(body.lng) || body.lng < -180 || body.lng > 180) return sendJson(res, 400, { error: 'bad_lng' });
-    const speed = isNum(body.speed) && body.speed >= 0 ? Math.min(body.speed, 200) : 0; // km/h
-    const heading = isNum(body.heading) ? body.heading : null;
-    let time = isNum(body.time) ? body.time : now;
-    if (time > now + 60000) time = now;
-
-    // Ignore points older than the one we already hold (queued uploads arriving late).
-    if (prev && prev.active && time <= prev.time) return sendJson(res, 200, { ok: true, ignored: true });
-
-    const bus = { busId: rid, lat: body.lat, lng: body.lng, speed, heading, time, active: true };
-    buses.set(rid, bus);
-    broadcast('bus', bus);
-    return sendJson(res, 200, { ok: true });
+  // ---------- driver ----------
+  if (p === '/api/driver/login' && M === 'POST') {
+    const b = await readBody(req);
+    if (blocked(req)) return send(res, 429, { error: 'Too many wrong keys. Try again in 10 minutes.' });
+    const key = String(b.key || '');
+    const d = key && drivers.find((x) => same(x.key, key));
+    if (d) return send(res, 200, { ok: true, name: d.name, routeId: d.routeId });
+    if (key && SHARED_DRIVER_KEY && same(SHARED_DRIVER_KEY, key)) return send(res, 200, { ok: true, name: 'Driver', routeId: null });
+    noteFail(req);
+    return send(res, 401, { error: 'Wrong driver key' });
   }
 
-  return sendJson(res, 404, { error: 'not_found' });
-}
-
-function serveStatic(req, res, pathname) {
-  const pages = { '/': 'index.html', '/driver': 'driver.html', '/student': 'student.html' };
-  let rel;
-  try { rel = pages[pathname] || decodeURIComponent(pathname).replace(/^\/+/, ''); }
-  catch (e) { res.writeHead(400); return res.end('Bad request'); }
-  const file = path.resolve(PUBLIC_DIR, rel);
-  if (file !== PUBLIC_DIR && !file.startsWith(PUBLIC_DIR + path.sep)) {
-    res.writeHead(403);
-    return res.end('Forbidden');
+  if (p === '/api/trip' && M === 'POST') {
+    const b = await readBody(req);
+    const d = driverAuth(req, res, b); if (!d) return;
+    if (b.action === 'start') {
+      if (current[b.routeId]) endTrip(b.routeId, 'restarted');
+      live[b.routeId] = { active: true, startedAt: Date.now(), seen: Date.now(), last: null, driver: d.name };
+      const t = { id: newId('t'), routeId: b.routeId, driver: d.name, startedAt: Date.now(), endedAt: null, points: 0 };
+      current[b.routeId] = t; trips.push(t); trips = trips.slice(-300); save('trips.json', trips);
+      broadcast(b.routeId);
+    } else endTrip(b.routeId, 'driver');
+    return send(res, 200, { ok: true });
   }
-  fs.readFile(file, (err, data) => {
-    if (err) {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      return res.end('Not found');
+
+  if (p === '/api/location' && M === 'POST') {
+    const b = await readBody(req);
+    const d = driverAuth(req, res, b); if (!d) return;
+    const pts = (Array.isArray(b.points) ? b.points : []).filter((x) => Number.isFinite(x.lat) && Number.isFinite(x.lng) && Math.abs(x.lat) <= 90 && Math.abs(x.lng) <= 180);
+    if (pts.length) {
+      pts.sort((a, c) => a.ts - c.ts);
+      const s = live[b.routeId] || (live[b.routeId] = { active: true, startedAt: Date.now(), driver: d.name });
+      s.active = true; s.seen = Date.now(); s.driver = d.name;
+      const l = pts[pts.length - 1];
+      if (!s.last || l.ts >= s.last.ts) s.last = { lat: l.lat, lng: l.lng, speed: Number(l.speed) || 0, accuracy: Number(l.accuracy) || 0, ts: l.ts };
+      if (!current[b.routeId]) { const t = { id: newId('t'), routeId: b.routeId, driver: d.name, startedAt: Date.now(), endedAt: null, points: 0 }; current[b.routeId] = t; trips.push(t); }
+      current[b.routeId].points += pts.length;
+      broadcast(b.routeId);
     }
-    res.writeHead(200, {
-      'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream',
-      'X-Content-Type-Options': 'nosniff',
-    });
+    return send(res, 200, { ok: true, received: pts.length });
+  }
+
+  if (p === '/api/stop' && M === 'POST') {
+    const b = await readBody(req);
+    const d = driverAuth(req, res, b); if (!d) return;
+    const route = routes.find((r) => r.id === b.routeId);
+    const stop = route.stops[b.stopIndex];
+    const lat = num(b.lat, 90), lng = num(b.lng, 180);
+    if (!stop || lat === null || lng === null) return send(res, 400, { error: 'Bad stop' });
+    stop.lat = lat; stop.lng = lng; save('routes.json', routes);
+    return send(res, 200, { ok: true });
+  }
+
+  // ---------- admin ----------
+  if (p.startsWith('/api/admin/')) {
+    if (!isAdmin(req, res)) return;
+    const a = p.slice('/api/admin/'.length);
+
+    if (a === 'login' && M === 'POST') return send(res, 200, { ok: true });
+
+    if (a === 'live' && M === 'GET') {
+      return send(res, 200, routes.map((r) => {
+        const s = live[r.id] || {};
+        return { routeId: r.id, routeName: r.name, active: !!s.active, driver: s.driver || null, startedAt: s.startedAt || null, seen: s.seen || null, last: s.last || null };
+      }));
+    }
+    if (a === 'endtrip' && M === 'POST') { const b = await readBody(req); endTrip(b.routeId, 'admin'); return send(res, 200, { ok: true }); }
+
+    if (a === 'routes' && M === 'PUT') {
+      const b = await readBody(req);
+      const clean = cleanRoutes(b);
+      if (!clean) return send(res, 400, { error: 'Need at least one route' });
+      const keep = new Set(clean.map((r) => r.id));
+      Object.keys(live).forEach((id) => { if (!keep.has(id)) { endTrip(id, 'route removed'); delete live[id]; } });
+      routes = clean; save('routes.json', routes);
+      let changed = false;
+      drivers.forEach((d) => { if (d.routeId && !keep.has(d.routeId)) { d.routeId = null; changed = true; } });
+      if (changed) save('drivers.json', drivers);
+      return send(res, 200, routes);
+    }
+
+    if (a === 'drivers' && M === 'GET') return send(res, 200, drivers);
+    if (a === 'drivers' && M === 'PUT') {
+      const b = await readBody(req);
+      const r = cleanDrivers(b);
+      if (r.error) return send(res, 400, { error: r.error });
+      drivers = r.drivers; save('drivers.json', drivers);
+      return send(res, 200, drivers);
+    }
+
+    if (a === 'notice' && M === 'PUT') {
+      const b = await readBody(req);
+      notice = { text: String(b.text || '').trim().slice(0, 500), updatedAt: Date.now() };
+      save('notice.json', notice);
+      return send(res, 200, notice);
+    }
+
+    if (a === 'trips' && M === 'GET') return send(res, 200, trips.slice(-100).reverse().map((t) => ({ ...t, routeName: (routes.find((r) => r.id === t.routeId) || {}).name || t.routeId })));
+
+    return send(res, 404, { error: 'Not found' });
+  }
+
+  // ---------- static files ----------
+  const file = p === '/' ? '/index.html' : p === '/student' ? '/student.html' : p === '/driver' ? '/driver.html' : p === '/admin' ? '/admin.html' : p;
+  const full = path.normalize(path.join(PUBLIC, file));
+  if (!full.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
+  fs.readFile(full, (err, data) => {
+    if (err) { res.writeHead(404); return res.end('Not found'); }
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(full)] || 'application/octet-stream' });
     res.end(data);
   });
-}
+}).listen(PORT, () => {
+  console.log(`JCER Bus Tracker on http://localhost:${PORT}`);
+  if (ADMIN_KEY === 'admin123') console.log('WARNING: using the default admin key. Start with ADMIN_KEY=yourSecret node server.js');
+});
 
-const server = http.createServer((req, res) => {
-  let pathname;
-  try { pathname = new URL(req.url, 'http://localhost').pathname; }
-  catch (e) { res.writeHead(400); return res.end('Bad request'); }
-  if (pathname.startsWith('/api/')) {
-    handleApi(req, res, pathname).catch(() => sendJson(res, 500, { error: 'server_error' }));
-  } else if (req.method === 'GET' || req.method === 'HEAD') {
-    serveStatic(req, res, pathname);
-  } else {
-    res.writeHead(405);
-    res.end('Method not allowed');
+// buses that stop sending for 5 minutes are marked offline and their trip is closed
+setInterval(() => {
+  const now = Date.now();
+  for (const id of Object.keys(live)) {
+    const s = live[id];
+    if (s.active && now - (s.seen || s.startedAt) > 5 * 60000) endTrip(id, 'signal lost');
   }
-});
-
-// Keep SSE connections alive through proxies.
-setInterval(() => { for (const res of clients) res.write(': ping\n\n'); }, 25000).unref();
-
-server.listen(PORT, () => {
-  console.log(`JCER Bus Tracker running on http://localhost:${PORT}`);
-  console.log(`  Driver page : http://localhost:${PORT}/driver`);
-  console.log(`  Student page: http://localhost:${PORT}/student`);
-  console.log(`  ${routes.size} routes loaded`);
-  if (!process.env.DRIVER_KEY) console.log('  Driver key  : jcer123 (set DRIVER_KEY to change it)');
-});
+}, 30000);

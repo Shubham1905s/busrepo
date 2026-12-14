@@ -1,0 +1,43 @@
+[
+  { "id": "r1", "name": "Route 1", "stops": [
+    { "name": "Stop 1", "time": "07:00", "lat": null, "lng": null },
+    { "name": "Stop 2", "time": "07:10", "lat": null, "lng": null },
+    { "name": "Stop 3", "time": "07:20", "lat": null, "lng": null },
+    { "name": "JCER Campus", "time": "07:45", "lat": null, "lng": null }
+  ]},
+  { "id": "r2", "name": "Route 2", "stops": [
+    { "name": "Stop 1", "time": "07:00", "lat": null, "lng": null },
+    { "name": "Stop 2", "time": "07:10", "lat": null, "lng": null },
+    { "name": "JCER Campus", "time": "07:45", "lat": null, "lng": null }
+  ]},
+  { "id": "r3", "name": "Route 3", "stops": [
+    { "name": "Stop 1", "time": "07:00", "lat": null, "lng": null },
+    { "name": "Stop 2", "time": "07:10", "lat": null, "lng": null },
+    { "name": "JCER Campus", "time": "07:45", "lat": null, "lng": null }
+  ]},
+  { "id": "r4", "name": "Route 4", "stops": [
+    { "name": "Stop 1", "time": "07:00", "lat": null, "lng": null },
+    { "name": "Stop 2", "time": "07:10", "lat": null, "lng": null },
+    { "name": "JCER Campus", "time": "07:45", "lat": null, "lng": null }
+  ]},
+  { "id": "r5", "name": "Route 5", "stops": [
+    { "name": "Stop 1", "time": "07:00", "lat": null, "lng": null },
+    { "name": "Stop 2", "time": "07:10", "lat": null, "lng": null },
+    { "name": "JCER Campus", "time": "07:45", "lat": null, "lng": null }
+  ]},
+  { "id": "r6", "name": "Route 6", "stops": [
+    { "name": "Stop 1", "time": "07:00", "lat": null, "lng": null },
+    { "name": "Stop 2", "time": "07:10", "lat": null, "lng": null },
+    { "name": "JCER Campus", "time": "07:45", "lat": null, "lng": null }
+  ]},
+  { "id": "r7", "name": "Route 7", "stops": [
+    { "name": "Stop 1", "time": "07:00", "lat": null, "lng": null },
+    { "name": "Stop 2", "time": "07:10", "lat": null, "lng": null },
+    { "name": "JCER Campus", "time": "07:45", "lat": null, "lng": null }
+  ]},
+  { "id": "r8", "name": "Route 8", "stops": [
+    { "name": "Stop 1", "time": "07:00", "lat": null, "lng": null },
+    { "name": "Stop 2", "time": "07:10", "lat": null, "lng": null },
+    { "name": "JCER Campus", "time": "07:45", "lat": null, "lng": null }
+  ]}
+]

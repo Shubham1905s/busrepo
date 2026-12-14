@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin · JCER Bus Tracker</title>
+<meta name="theme-color" content="#14213d">
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="/style.css">
+<style>
+main.wide{max-width:980px}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin-bottom:14px}
+.tabs button{width:auto;margin:0;padding:10px 16px;background:var(--card);border:1px solid var(--line);color:var(--ink);white-space:nowrap}
+.tabs button.on{background:var(--brand);border-color:var(--brand);color:#14213d}
+table{width:100%;border-collapse:collapse;font-size:.92rem}
+th{text-align:left;color:var(--muted);font-weight:600;font-size:.78rem;padding:6px 4px}
+td{padding:4px;vertical-align:middle}
+td input,td select{padding:8px;font-size:.9rem}
+button.mini{display:inline-block;width:auto;margin:0 2px;padding:7px 10px;font-size:.85rem;background:var(--bg);border:1px solid var(--line);color:var(--ink)}
+button.mini.danger{color:var(--bad)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+.row>*{flex:1;min-width:140px}.row>button{flex:0 0 auto;width:auto;margin-top:0;padding:12px 16px}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:.78rem;font-weight:700;background:var(--bg);color:var(--muted)}
+.pill.on{background:rgba(18,128,92,.15);color:var(--ok)}
+.ok{color:var(--ok)}
+.scroll{overflow-x:auto}
+#map{height:420px}
+.hidden{display:none}
+</style>
+</head><body>
+<header><span class="dot"></span><a href="/">JCER Bus Tracker</a><span style="margin-left:auto;opacity:.8">Admin</span><button id="logout" class="mini hidden" style="background:transparent;color:#fff;border-color:#ffffff55">Log out</button></header>
+<main class="wide">
+
+<div id="loginCard" class="card" style="max-width:420px;margin:24px auto">
+  <h1>Admin login</h1>
+  <p class="sub">Manage buses, routes and drivers.</p>
+  <label for="akey">Admin key</label>
+  <input id="akey" type="password" autocomplete="off" placeholder="Enter admin key">
+  <button id="loginBtn">Log in</button>
+  <div class="msg" id="loginMsg"></div>
+</div>
+
+<div id="app" class="hidden">
+  <div class="tabs" id="tabs">
+    <button data-tab="live" class="on">Live buses</button>
+    <button data-tab="routes">Routes and stops</button>
+    <button data-tab="drivers">Drivers</button>
+    <button data-tab="notice">Notice</button>
+    <button data-tab="trips">Trip history</button>
+  </div>
+
+  <section id="tab-live">
+    <div id="map"></div>
+    <div class="card scroll"><table>
+      <thead><tr><th>Route</th><th>Status</th><th>Driver</th><th>Last update</th><th>Speed</th><th></th></tr></thead>
+      <tbody id="liveRows"></tbody></table></div>
+  </section>
+
+  <section id="tab-routes" class="hidden">
+    <div class="card">
+      <div class="row">
+        <div><label for="rsel">Route</label><select id="rsel"></select></div>
+        <div><label for="rname">Route name</label><input id="rname"></div>
+        <button class="alt" id="addRoute">Add route</button>
+        <button class="alt" id="delRoute" style="color:var(--bad)">Delete route</button>
+      </div>
+      <div class="scroll" style="margin-top:14px"><table>
+        <thead><tr><th>Stop name</th><th>Time</th><th>Latitude</th><th>Longitude</th><th></th></tr></thead>
+        <tbody id="stopRows"></tbody></table></div>
+      <button class="alt" id="addStop">Add stop</button>
+      <p class="note">Leave latitude and longitude empty if unknown. A driver can fill them by standing at the stop and using "Save my current location as this stop" on the driver page.</p>
+      <button id="saveRoutes">Save routes</button>
+      <div class="msg" id="routeMsg"></div>
+    </div>
+  </section>
+
+  <section id="tab-drivers" class="hidden">
+    <div class="card">
+      <p class="note">Each driver logs in with their own key and is tied to one route. Give the key to the driver. Removing a driver stops that key working.</p>
+      <div class="scroll"><table>
+        <thead><tr><th>Name</th><th>Phone</th><th>Route</th><th>Driver key</th><th></th></tr></thead>
+        <tbody id="driverRows"></tbody></table></div>
+      <button class="alt" id="addDriver">Add driver</button>
+      <button id="saveDrivers">Save drivers</button>
+      <div class="msg" id="driverMsg"></div>
+    </div>
+  </section>
+
+  <section id="tab-notice" class="hidden">
+    <div class="card">
+      <h2>Notice for students</h2>
+      <p class="note">Shown at the top of the student page, for example "Route 3 is running 15 minutes late today". Leave empty to hide it.</p>
+      <textarea id="noticeText" rows="4" maxlength="500" style="width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit"></textarea>
+      <button id="saveNotice">Publish notice</button>
+      <button class="alt" id="clearNotice">Clear notice</button>
+      <div class="msg" id="noticeMsg"></div>
+    </div>
+  </section>
+
+  <section id="tab-trips" class="hidden">
+    <div class="card scroll"><table>
+      <thead><tr><th>Route</th><th>Driver</th><th>Started</th><th>Ended</th><th>Duration</th><th>GPS points</th></tr></thead>
+      <tbody id="tripRows"></tbody></table></div>
+  </section>
+</div>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// if the map library cannot load (offline, blocked), keep the rest of the page working
+if (typeof L === 'undefined') { const o = new Proxy(function () {}, { get: (t, k) => (k === 'then' ? undefined : o), apply: () => o, construct: () => o }); window.L = o; window.noMap = true; }
+</script>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (ts) => ts ? new Date(ts).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–';
+const ago = (ts) => { if (!ts) return '–'; const s = Math.max(0, Math.round((Date.now() - ts) / 1000)); return s < 60 ? s + 's ago' : s < 3600 ? Math.round(s / 60) + ' min ago' : Math.round(s / 3600) + ' h ago'; };
+let KEY = sessionStorage.getItem('jcer-admin') || '';
+let R = [], cur = 0, D = [], map = null, markers = {}, fitted = false, poll = null, live = [];
+
+async function api(method, url, body) {
+  const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json', 'x-admin-key': KEY }, body: body !== undefined ? JSON.stringify(body) : undefined });
+  if (r.status === 401) { logout(); throw new Error('Session expired. Log in again.'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Request failed');
+  return j;
+}
+const flash = (id, text, bad) => { const e = $(id); e.textContent = text; e.className = 'msg' + (bad ? '' : ' ok'); if (!bad) setTimeout(() => { if (e.textContent === text) e.textContent = ''; }, 3000); };
+
+// ---------- login ----------
+async function login() {
+  KEY = $('akey').value.trim();
+  const r = await fetch('/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-admin-key': KEY }, body: '{}' });
+  if (r.ok) { sessionStorage.setItem('jcer-admin', KEY); start(); }
+  else { const j = await r.json().catch(() => ({})); $('loginMsg').textContent = j.error || 'Could not log in'; }
+}
+function logout() {
+  KEY = ''; sessionStorage.removeItem('jcer-admin'); clearInterval(poll);
+  $('app').classList.add('hidden'); $('logout').classList.add('hidden'); $('loginCard').classList.remove('hidden');
+}
+$('loginBtn').onclick = login;
+$('akey').onkeydown = (e) => { if (e.key === 'Enter') login(); };
+$('logout').onclick = logout;
+
+async function start() {
+  $('loginCard').classList.add('hidden'); $('app').classList.remove('hidden'); $('logout').classList.remove('hidden');
+  R = await api('GET', '/api/routes'); D = await api('GET', '/api/admin/drivers');
+  cur = 0; renderRoutes(); renderDrivers(); loadNotice();
+  initMap(); refreshLive(); clearInterval(poll); poll = setInterval(refreshLive, 5000);
+}
+
+// ---------- tabs ----------
+$('tabs').onclick = (e) => {
+  const t = e.target.dataset.tab; if (!t) return;
+  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b === e.target));
+  ['live', 'routes', 'drivers', 'notice', 'trips'].forEach((n) => $('tab-' + n).classList.toggle('hidden', n !== t));
+  if (t === 'live') { map.invalidateSize(); refreshLive(); }
+  if (t === 'trips') loadTrips();
+};
+
+// ---------- live ----------
+function initMap() {
+  if (map) return;
+  map = L.map('map').setView([15.85, 74.5], 11);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+}
+const busIcon = L.divIcon({ html: '<div style="font-size:26px">🚌</div>', className: '', iconSize: [26, 26], iconAnchor: [13, 13] });
+async function refreshLive() {
+  try { live = await api('GET', '/api/admin/live'); } catch { return; }
+  $('liveRows').innerHTML = live.map((b) => `<tr>
+    <td><b>${esc(b.routeName)}</b></td>
+    <td><span class="pill ${b.active ? 'on' : ''}">${b.active ? 'Running' : 'Not running'}</span></td>
+    <td>${esc(b.driver || '–')}</td>
+    <td>${b.last ? ago(b.last.ts) : '–'}</td>
+    <td>${b.last && b.active ? Math.round((b.last.speed || 0) * 3.6) + ' km/h' : '–'}</td>
+    <td>${b.active ? `<button class="mini danger" data-end="${esc(b.routeId)}">End trip</button>` : ''}</td></tr>`).join('');
+  const seen = new Set(), pts = [];
+  live.forEach((b) => {
+    if (!b.active || !b.last) return;
+    seen.add(b.routeId); pts.push([b.last.lat, b.last.lng]);
+    const tip = `${b.routeName} · ${b.driver || ''}`;
+    if (markers[b.routeId]) markers[b.routeId].setLatLng([b.last.lat, b.last.lng]).setTooltipContent(tip);
+    else markers[b.routeId] = L.marker([b.last.lat, b.last.lng], { icon: busIcon }).bindTooltip(tip, { permanent: true, direction: 'top', offset: [0, -10] }).addTo(map);
+  });
+  Object.keys(markers).forEach((id) => { if (!seen.has(id)) { map.removeLayer(markers[id]); delete markers[id]; } });
+  if (pts.length && !fitted && !window.noMap) { map.fitBounds(pts, { maxZoom: 15, padding: [40, 40] }); fitted = true; }
+}
+$('liveRows').onclick = async (e) => {
+  const id = e.target.dataset.end; if (!id) return;
+  if (confirm('End this trip now? The bus will show as not running for students.')) { await api('POST', '/api/admin/endtrip', { routeId: id }); refreshLive(); }
+};
+
+// ---------- routes ----------
+function renderRoutes() {
+  $('rsel').innerHTML = R.map((r, i) => `<option value="${i}">${esc(r.name)}</option>`).join('');
+  $('rsel').value = cur;
+  const r = R[cur]; $('rname').value = r.name;
+  $('stopRows').innerHTML = r.stops.map((s, i) => `<tr>
+    <td><input data-f="name" data-i="${i}" value="${esc(s.name)}"></td>
+    <td><input data-f="time" data-i="${i}" value="${esc(s.time)}" placeholder="07:30" style="width:90px"></td>
+    <td><input data-f="lat" data-i="${i}" value="${s.lat ?? ''}" inputmode="decimal" style="width:120px"></td>
+    <td><input data-f="lng" data-i="${i}" value="${s.lng ?? ''}" inputmode="decimal" style="width:120px"></td>
+    <td style="white-space:nowrap"><button class="mini" data-act="up" data-i="${i}">↑</button><button class="mini" data-act="down" data-i="${i}">↓</button><button class="mini danger" data-act="del" data-i="${i}">✕</button></td></tr>`).join('');
+}
+$('rsel').onchange = () => { cur = +$('rsel').value; renderRoutes(); };
+$('rname').oninput = () => { R[cur].name = $('rname').value; $('rsel').options[cur].textContent = $('rname').value || 'Route'; };
+$('stopRows').oninput = (e) => { const { f, i } = e.target.dataset; if (f) R[cur].stops[+i][f] = e.target.value; };
+$('stopRows').onclick = (e) => {
+  const { act, i } = e.target.dataset; if (!act) return;
+  const st = R[cur].stops, n = +i;
+  if (act === 'del') st.splice(n, 1);
+  if (act === 'up' && n > 0) [st[n - 1], st[n]] = [st[n], st[n - 1]];
+  if (act === 'down' && n < st.length - 1) [st[n + 1], st[n]] = [st[n], st[n + 1]];
+  renderRoutes();
+};
+$('addStop').onclick = () => { R[cur].stops.push({ name: '', time: '', lat: null, lng: null }); renderRoutes(); };
+$('addRoute').onclick = () => { R.push({ id: '', name: 'New route', stops: [{ name: 'Stop 1', time: '', lat: null, lng: null }] }); cur = R.length - 1; renderRoutes(); $('rname').select(); };
+$('delRoute').onclick = () => {
+  if (R.length <= 1) return flash('routeMsg', 'You need at least one route.', true);
+  if (!confirm(`Delete "${R[cur].name}"? Click Save routes afterwards to make it permanent.`)) return;
+  R.splice(cur, 1); cur = 0; renderRoutes();
+};
+$('saveRoutes').onclick = async () => {
+  try { R = await api('PUT', '/api/admin/routes', R); cur = Math.min(cur, R.length - 1); renderRoutes(); D = await api('GET', '/api/admin/drivers'); renderDrivers(); flash('routeMsg', 'Routes saved'); }
+  catch (e) { flash('routeMsg', e.message, true); }
+};
+
+// ---------- drivers ----------
+const genKey = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
+function renderDrivers() {
+  $('driverRows').innerHTML = D.length ? D.map((d, i) => `<tr>
+    <td><input data-f="name" data-i="${i}" value="${esc(d.name)}" placeholder="Driver name"></td>
+    <td><input data-f="phone" data-i="${i}" value="${esc(d.phone)}" placeholder="Phone" inputmode="tel"></td>
+    <td><select data-f="routeId" data-i="${i}"><option value="">Any route</option>${R.map((r) => `<option value="${esc(r.id)}" ${r.id === d.routeId ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></td>
+    <td><input data-f="key" data-i="${i}" value="${esc(d.key)}" style="font-family:monospace"></td>
+    <td style="white-space:nowrap"><button class="mini" data-act="gen" data-i="${i}" title="New key">New key</button><button class="mini danger" data-act="del" data-i="${i}">✕</button></td></tr>`).join('')
+    : '<tr><td colspan="5" class="note">No drivers yet. Add one, then click Save drivers.</td></tr>';
+}
+$('driverRows').oninput = (e) => { const { f, i } = e.target.dataset; if (f) D[+i][f] = e.target.value; };
+$('driverRows').onchange = (e) => { const { f, i } = e.target.dataset; if (f) D[+i][f] = e.target.value; };
+$('driverRows').onclick = (e) => {
+  const { act, i } = e.target.dataset; if (!act) return;
+  if (act === 'del' && confirm('Remove this driver?')) D.splice(+i, 1);
+  if (act === 'gen') D[+i].key = genKey();
+  renderDrivers();
+};
+$('addDriver').onclick = () => { D.push({ id: '', name: '', phone: '', routeId: '', key: genKey() }); renderDrivers(); };
+$('saveDrivers').onclick = async () => {
+  try { D = await api('PUT', '/api/admin/drivers', D); renderDrivers(); flash('driverMsg', 'Drivers saved'); }
+  catch (e) { flash('driverMsg', e.message, true); }
+};
+
+// ---------- notice ----------
+async function loadNotice() { const n = await fetch('/api/notice').then((r) => r.json()); $('noticeText').value = n.text || ''; }
+async function putNotice(text, msg) { try { await api('PUT', '/api/admin/notice', { text }); flash('noticeMsg', msg); } catch (e) { flash('noticeMsg', e.message, true); } }
+$('saveNotice').onclick = () => putNotice($('noticeText').value, 'Notice published');
+$('clearNotice').onclick = () => { $('noticeText').value = ''; putNotice('', 'Notice cleared'); };
+
+// ---------- trips ----------
+async function loadTrips() {
+  const t = await api('GET', '/api/admin/trips');
+  $('tripRows').innerHTML = t.length ? t.map((x) => {
+    const mins = x.endedAt ? Math.round((x.endedAt - x.startedAt) / 60000) + ' min' : 'In progress';
+    return `<tr><td>${esc(x.routeName)}</td><td>${esc(x.driver)}</td><td>${fmt(x.startedAt)}</td><td>${fmt(x.endedAt)}</td><td>${mins}</td><td>${x.points}</td></tr>`;
+  }).join('') : '<tr><td colspan="6" class="note">No trips yet.</td></tr>';
+}
+
+if (KEY) fetch('/api/admin/login', { method: 'POST', headers: { 'x-admin-key': KEY } }).then((r) => r.ok ? start() : logout());
+</script>
+</body></html>

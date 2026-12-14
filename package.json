@@ -1,13 +1,7 @@
 {
   "name": "jcer-bus-tracker",
   "version": "1.0.0",
-  "description": "Live college bus tracking using the driver's phone GPS. No dependencies.",
-  "main": "server.js",
-  "scripts": {
-    "start": "node server.js"
-  },
-  "engines": {
-    "node": ">=16"
-  },
-  "license": "MIT"
+  "private": true,
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
 }
