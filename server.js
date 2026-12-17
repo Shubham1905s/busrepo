@@ -100,7 +100,7 @@ function cleanRoutes(arr) {
       time: String(s.time || '').trim().slice(0, 10),
       lat: num(s.lat, 90), lng: num(s.lng, 180),
     }));
-    return { id, name: String(r.name || '').trim().slice(0, 60) || 'Route', stops };
+    return { id, name: String(r.name || '').trim().slice(0, 60) || 'Route', bus: String(r.bus || '').trim().slice(0, 20), stops };
   });
 }
 function cleanDrivers(arr) {
@@ -211,7 +211,7 @@ http.createServer(async (req, res) => {
     if (a === 'live' && M === 'GET') {
       return send(res, 200, routes.map((r) => {
         const s = live[r.id] || {};
-        return { routeId: r.id, routeName: r.name, active: !!s.active, driver: s.driver || null, startedAt: s.startedAt || null, seen: s.seen || null, last: s.last || null };
+        return { routeId: r.id, routeName: r.name, bus: r.bus || '', active: !!s.active, driver: s.driver || null, startedAt: s.startedAt || null, seen: s.seen || null, last: s.last || null };
       }));
     }
     if (a === 'endtrip' && M === 'POST') { const b = await readBody(req); endTrip(b.routeId, 'admin'); return send(res, 200, { ok: true }); }

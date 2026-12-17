@@ -2,17 +2,20 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>JCER Bus Tracker</title>
-<meta name="theme-color" content="#14213d">
+<meta name="theme-color" content="#1a1033">
+<meta name="description" content="Live bus location from the driver's phone to every student's screen.">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
 </head><body>
-<header><span class="dot"></span><a href="/">JCER Bus Tracker</a></header>
+<header><span class="dot"></span><a class="brand" href="/">JCER Bus Tracker</a></header>
 <main>
-  <h1 style="margin-top:12px">JCER Bus Tracker</h1>
+  <h1 style="margin-top:14px">JCER Bus Tracker</h1>
   <p class="sub">Live bus location from the driver's phone to every student's screen.</p>
-  <a class="role" href="/student"><b>I am a student</b><span>See where the bus is right now</span></a>
-  <a class="role" href="/driver"><b>I am a driver</b><span>Start a trip and share my location</span></a>
-  <a class="role" href="/admin"><b>I am an admin</b><span>Manage buses, routes and drivers</span></a>
+  <a class="role" href="/student"><span class="ic">🧑‍🎓</span><span class="text"><b>I am a student</b><span>See where the bus is right now</span></span></a>
+  <a class="role" href="/driver"><span class="ic">🚌</span><span class="text"><b>I am a driver</b><span>Start a trip and share my location</span></span></a>
+  <a class="role" href="/admin"><span class="ic">🛠️</span><span class="text"><b>I am an admin</b><span>Manage buses, routes and drivers</span></span></a>
 </main>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js')</script>
 </body></html>

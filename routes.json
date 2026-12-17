@@ -1,43 +1,101 @@
 [
-  { "id": "r1", "name": "Route 1", "stops": [
-    { "name": "Stop 1", "time": "07:00", "lat": null, "lng": null },
-    { "name": "Stop 2", "time": "07:10", "lat": null, "lng": null },
-    { "name": "Stop 3", "time": "07:20", "lat": null, "lng": null },
-    { "name": "JCER Campus", "time": "07:45", "lat": null, "lng": null }
+  { "id": "r1", "name": "Route 1 – Shahapur & Vadagaon", "bus": "KA 22 AA 5188", "stops": [
+    { "name": "GOAVES Circle (Suraj Cold Drinks)", "time": "08:15 AM", "lat": null, "lng": null },
+    { "name": "Nath Pai Circle", "time": "08:20 AM", "lat": null, "lng": null },
+    { "name": "Police Station (Gramin Police Station)", "time": "08:20 AM", "lat": null, "lng": null },
+    { "name": "Bharat Nagar 3rd Cross (Union Bank)", "time": "08:25 AM", "lat": null, "lng": null },
+    { "name": "Sonar Galli Corner", "time": "08:30 AM", "lat": null, "lng": null },
+    { "name": "Yellur Cross (Mangai Canteen)", "time": "08:35 AM", "lat": null, "lng": null },
+    { "name": "Jain PU College Corner", "time": "08:40 AM", "lat": null, "lng": null },
+    { "name": "R.P.D. College Cross", "time": "08:40 AM", "lat": null, "lng": null },
+    { "name": "Smart Bazar (Big Bazar)", "time": "08:45 AM", "lat": null, "lng": null },
+    { "name": "Hari Mandir", "time": "08:45 AM", "lat": null, "lng": null },
+    { "name": "Marathi School", "time": "08:50 AM", "lat": null, "lng": null },
+    { "name": "Jain College of Engineering and Research", "time": "09:00 AM", "lat": null, "lng": null }
   ]},
-  { "id": "r2", "name": "Route 2", "stops": [
-    { "name": "Stop 1", "time": "07:00", "lat": null, "lng": null },
-    { "name": "Stop 2", "time": "07:10", "lat": null, "lng": null },
-    { "name": "JCER Campus", "time": "07:45", "lat": null, "lng": null }
+  { "id": "r2", "name": "Route 2 – Mahantesh Nagar", "bus": "KA 22 D 9933", "stops": [
+    { "name": "Ramdev Hotel Corner", "time": "07:55 AM", "lat": null, "lng": null },
+    { "name": "Dharmanath Circle", "time": "07:55 AM", "lat": null, "lng": null },
+    { "name": "Srinagar Garden (Double Road)", "time": "08:00 AM", "lat": null, "lng": null },
+    { "name": "Sai Mandir (Vantmuri)", "time": "08:00 AM", "lat": null, "lng": null },
+    { "name": "Harsha Hotel", "time": "08:05 AM", "lat": null, "lng": null },
+    { "name": "Ganesh Circle (Ramteerth Nagar)", "time": "08:10 AM", "lat": null, "lng": null },
+    { "name": "Datt Mandir (Reliance Smart)", "time": "08:10 AM", "lat": null, "lng": null },
+    { "name": "Nandini Dairy", "time": "08:10 AM", "lat": null, "lng": null },
+    { "name": "Sidhnal Cross", "time": "08:15 AM", "lat": null, "lng": null },
+    { "name": "Mahantesh Nagar Circle", "time": "08:20 AM", "lat": null, "lng": null },
+    { "name": "Mahantesh Nagar Over Bridge", "time": "08:20 AM", "lat": null, "lng": null },
+    { "name": "Jain College of Engineering and Research", "time": "09:00 AM", "lat": null, "lng": null }
   ]},
-  { "id": "r3", "name": "Route 3", "stops": [
-    { "name": "Stop 1", "time": "07:00", "lat": null, "lng": null },
-    { "name": "Stop 2", "time": "07:10", "lat": null, "lng": null },
-    { "name": "JCER Campus", "time": "07:45", "lat": null, "lng": null }
+  { "id": "r3", "name": "Route 3 – APMC Sadashiv Nagar", "bus": "KA 22 C 3146", "stops": [
+    { "name": "Sadashiv Nagar (Maharashtra Bank)", "time": "07:55 AM", "lat": null, "lng": null },
+    { "name": "Laxmi Complex", "time": "08:00 AM", "lat": null, "lng": null },
+    { "name": "APMC Police Station", "time": "08:05 AM", "lat": null, "lng": null },
+    { "name": "Azam Nagar (Petrol Pump)", "time": "08:10 AM", "lat": null, "lng": null },
+    { "name": "Vaibhav Nagar (Nexa Showroom)", "time": "08:15 AM", "lat": null, "lng": null },
+    { "name": "Jinabakul Forge", "time": "08:15 AM", "lat": null, "lng": null },
+    { "name": "Belgaum Church", "time": "08:20 AM", "lat": null, "lng": null },
+    { "name": "Fish Market", "time": "08:35 AM", "lat": null, "lng": null },
+    { "name": "Jain College of Engineering and Research", "time": "09:00 AM", "lat": null, "lng": null }
   ]},
-  { "id": "r4", "name": "Route 4", "stops": [
-    { "name": "Stop 1", "time": "07:00", "lat": null, "lng": null },
-    { "name": "Stop 2", "time": "07:10", "lat": null, "lng": null },
-    { "name": "JCER Campus", "time": "07:45", "lat": null, "lng": null }
+  { "id": "r4", "name": "Route 4 – Ganeshpur Route", "bus": "KA 22 AA 5186", "stops": [
+    { "name": "MORE Grocery Store", "time": "07:55 AM", "lat": null, "lng": null },
+    { "name": "Vinayak Nagar (Bus Stop)", "time": "08:00 AM", "lat": null, "lng": null },
+    { "name": "Hindalga Ganapati Temple", "time": "08:05 AM", "lat": null, "lng": null },
+    { "name": "K.L.E. International School (Kuvempu Nagar)", "time": "08:10 AM", "lat": null, "lng": null },
+    { "name": "Sahyadri Nagar (Bauxite Road)", "time": "08:15 AM", "lat": null, "lng": null },
+    { "name": "Kumaraswamy Layout", "time": "08:20 AM", "lat": null, "lng": null },
+    { "name": "New Mall (Near Hanumanagar Circle, Bauxite Road)", "time": "08:25 AM", "lat": null, "lng": null },
+    { "name": "Maratha Mandal Dental College", "time": "08:25 AM", "lat": null, "lng": null },
+    { "name": "Jain College of Engineering and Research", "time": "09:00 AM", "lat": null, "lng": null }
   ]},
-  { "id": "r5", "name": "Route 5", "stops": [
-    { "name": "Stop 1", "time": "07:00", "lat": null, "lng": null },
-    { "name": "Stop 2", "time": "07:10", "lat": null, "lng": null },
-    { "name": "JCER Campus", "time": "07:45", "lat": null, "lng": null }
+  { "id": "r5", "name": "Route 5 – R.T.O. Circle", "bus": "KA 22 C 6519", "stops": [
+    { "name": "Roopali Convention Hall", "time": "08:10 AM", "lat": null, "lng": null },
+    { "name": "Jijamata Circle (Bahratesh School)", "time": "08:10 AM", "lat": null, "lng": null },
+    { "name": "R.T.O. Circle", "time": "08:15 AM", "lat": null, "lng": null },
+    { "name": "Chennamma Circle", "time": "08:20 AM", "lat": null, "lng": null },
+    { "name": "R.L.S. College Bus Stop", "time": "08:25 AM", "lat": null, "lng": null },
+    { "name": "Bogarves Circle", "time": "08:30 AM", "lat": null, "lng": null },
+    { "name": "Fish Market", "time": "08:35 AM", "lat": null, "lng": null },
+    { "name": "Shri Shani Temple (Shani Mandir)", "time": "08:35 AM", "lat": null, "lng": null },
+    { "name": "Prakash Theatre", "time": "08:35 AM", "lat": null, "lng": null },
+    { "name": "Shivaji Garden", "time": "08:40 AM", "lat": null, "lng": null },
+    { "name": "BSC Textile Mall", "time": "08:45 AM", "lat": null, "lng": null },
+    { "name": "Jain College of Engineering and Research", "time": "09:00 AM", "lat": null, "lng": null }
   ]},
-  { "id": "r6", "name": "Route 6", "stops": [
-    { "name": "Stop 1", "time": "07:00", "lat": null, "lng": null },
-    { "name": "Stop 2", "time": "07:10", "lat": null, "lng": null },
-    { "name": "JCER Campus", "time": "07:45", "lat": null, "lng": null }
+  { "id": "r6", "name": "Route 6 – Sambra", "bus": "KA 22 AA 5187", "stops": [
+    { "name": "Sambra (Sangolli Rayanna Circle)", "time": "07:20 AM", "lat": null, "lng": null },
+    { "name": "Mutaga Bus Stop", "time": "07:20 AM", "lat": null, "lng": null },
+    { "name": "Nilagi Bus Stop", "time": "07:25 AM", "lat": null, "lng": null },
+    { "name": "Shindoli Bus Stop", "time": "07:25 AM", "lat": null, "lng": null },
+    { "name": "Kudachi Bus Stop", "time": "07:30 AM", "lat": null, "lng": null },
+    { "name": "Podar International School", "time": "07:30 AM", "lat": null, "lng": null },
+    { "name": "SC Motors", "time": "07:35 AM", "lat": null, "lng": null },
+    { "name": "Gandhi Nagar (Opposite Sankam Hotel)", "time": "07:35 AM", "lat": null, "lng": null },
+    { "name": "Fort (Killa) Circle", "time": "07:45 AM", "lat": null, "lng": null },
+    { "name": "CBT (Central Bus Stand, Dargah Circle)", "time": "08:20 AM", "lat": null, "lng": null },
+    { "name": "Hanuman Temple (Maratha Mandir)", "time": "08:30 AM", "lat": null, "lng": null },
+    { "name": "R.P.D. College Cross", "time": "08:35 AM", "lat": null, "lng": null },
+    { "name": "Canara Bank", "time": "08:40 AM", "lat": null, "lng": null },
+    { "name": "Smart Bazar (Big Bazar)", "time": "08:45 AM", "lat": null, "lng": null },
+    { "name": "Jain College of Engineering and Research", "time": "08:55 AM", "lat": null, "lng": null }
   ]},
-  { "id": "r7", "name": "Route 7", "stops": [
-    { "name": "Stop 1", "time": "07:00", "lat": null, "lng": null },
-    { "name": "Stop 2", "time": "07:10", "lat": null, "lng": null },
-    { "name": "JCER Campus", "time": "07:45", "lat": null, "lng": null }
+  { "id": "r7", "name": "Route 7 – Railway Station Circle", "bus": "KA 22 AA 4948", "stops": [
+    { "name": "Panchamrut Hotel", "time": "08:30 AM", "lat": null, "lng": null },
+    { "name": "Railway Station Circle", "time": "08:35 AM", "lat": null, "lng": null },
+    { "name": "1st Railway Gate", "time": "08:40 AM", "lat": null, "lng": null },
+    { "name": "2nd Railway Gate", "time": "08:45 AM", "lat": null, "lng": null },
+    { "name": "Native Hotel Backside", "time": "08:50 AM", "lat": null, "lng": null },
+    { "name": "H.P. Office (R.C. Nagar)", "time": "08:50 AM", "lat": null, "lng": null },
+    { "name": "Jain College of Engineering and Research", "time": "09:00 AM", "lat": null, "lng": null }
   ]},
-  { "id": "r8", "name": "Route 8", "stops": [
-    { "name": "Stop 1", "time": "07:00", "lat": null, "lng": null },
-    { "name": "Stop 2", "time": "07:10", "lat": null, "lng": null },
-    { "name": "JCER Campus", "time": "07:45", "lat": null, "lng": null }
+  { "id": "r8", "name": "Route 8 – Peeranwadi Route (pickup only, no drop)", "bus": "KA 22 C 0904", "stops": [
+    { "name": "Hunchanhatti Cross", "time": "08:30 AM", "lat": null, "lng": null },
+    { "name": "Peeranwadi Cross", "time": "08:30 AM", "lat": null, "lng": null },
+    { "name": "Bhrama Nagar Cross", "time": "08:35 AM", "lat": null, "lng": null },
+    { "name": "Khadarwadi Cross", "time": "08:40 AM", "lat": null, "lng": null },
+    { "name": "Majagaon Cross", "time": "08:40 AM", "lat": null, "lng": null },
+    { "name": "Bemco Cross", "time": "08:45 AM", "lat": null, "lng": null },
+    { "name": "Jain College of Engineering and Research", "time": "08:45 AM", "lat": null, "lng": null }
   ]}
 ]

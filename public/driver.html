@@ -2,11 +2,13 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Driver · JCER Bus Tracker</title>
-<meta name="theme-color" content="#14213d">
+<meta name="theme-color" content="#1a1033">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
 </head><body>
-<header><span class="dot"></span><a href="/">JCER Bus Tracker</a></header>
+<header><span class="dot"></span><a class="brand" href="/">JCER Bus Tracker</a></header>
 <main>
   <div class="card" id="loginCard">
     <h1>Driver login</h1>
@@ -24,6 +26,7 @@
       <p class="note" id="httpsWarn" style="display:none;color:var(--bad)">GPS needs a secure (HTTPS) page. Open this app through an https:// link.</p>
       <label for="route">Your route</label>
       <select id="route"></select>
+      <p class="note" id="busNo"></p>
       <button id="toggle">Start trip</button>
       <div class="msg" id="msg"></div>
       <p><span id="status" class="status"><i></i><span id="statusText">Not sharing location</span></span></p>
@@ -74,7 +77,7 @@ async function login(key, silent) {
   $('route').disabled = !!j.routeId;
   $('who').textContent = 'Logged in as ' + j.name + (j.routeId ? '' : ' (any route)');
   $('loginCard').style.display = 'none'; $('app').style.display = 'block';
-  fillStops(); flush();
+  fillStops(); showBus(); flush();
 }
 $('loginBtn').onclick = () => login($('key').value.trim());
 $('key').onkeydown = (e) => { if (e.key === 'Enter') login($('key').value.trim()); };
@@ -135,7 +138,8 @@ function fillStops() {
   const r = routes.find((x) => x.id === $('route').value);
   $('stopSel').innerHTML = r ? r.stops.map((s, i) => `<option value="${i}">${esc(s.name)}${s.lat == null ? '' : ' ✓'}</option>`).join('') : '';
 }
-$('route').onchange = fillStops;
+function showBus() { const r = routes.find((x) => x.id === $('route').value); $('busNo').textContent = r && r.bus ? 'Bus number: ' + r.bus : ''; }
+$('route').onchange = () => { fillStops(); showBus(); };
 
 $('saveStop').onclick = () => {
   $('stopMsg').textContent = 'Getting GPS fix…';

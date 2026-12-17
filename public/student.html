@@ -2,12 +2,14 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Where is my bus? · JCER Bus Tracker</title>
-<meta name="theme-color" content="#14213d">
+<meta name="theme-color" content="#1a1033">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="/style.css">
 </head><body>
-<header><span class="dot"></span><a href="/">JCER Bus Tracker</a></header>
+<header><span class="dot"></span><a class="brand" href="/">JCER Bus Tracker</a></header>
 <main>
   <div class="card" id="notice" style="display:none;border-color:var(--brand)"><b>Notice</b><div id="noticeText"></div></div>
   <div class="card">
@@ -15,6 +17,7 @@
     <span id="status" class="status"><i></i><span id="statusText">Connecting</span></span>
     <label for="route">Route</label>
     <select id="route"></select>
+    <p class="note" id="busNo"></p>
     <label for="stop">Your pickup stop</label>
     <select id="stop"></select>
     <p class="note" id="hint">Choose your route and pickup stop.</p>
@@ -65,6 +68,7 @@ function drawStops() {
     stopMarkers.push(L.circleMarker([s.lat, s.lng], { radius: i === mine ? 10 : 6, color: i === mine ? '#f2a900' : '#14213d', fillOpacity: .9 })
       .bindTooltip(esc(s.name) + (s.time ? ' · ' + esc(s.time) : '')).addTo(map)); });
   $('sched').textContent = r.stops[mine]?.time || '–';
+  $('busNo').textContent = r.bus ? 'Bus number: ' + r.bus : '';
 }
 
 function render() {

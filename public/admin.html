@@ -2,8 +2,10 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Admin · JCER Bus Tracker</title>
-<meta name="theme-color" content="#14213d">
+<meta name="theme-color" content="#1a1033">
 <link rel="icon" href="/icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="/style.css">
 <style>
@@ -27,7 +29,7 @@ button.mini.danger{color:var(--bad)}
 .hidden{display:none}
 </style>
 </head><body>
-<header><span class="dot"></span><a href="/">JCER Bus Tracker</a><span style="margin-left:auto;opacity:.8">Admin</span><button id="logout" class="mini hidden" style="background:transparent;color:#fff;border-color:#ffffff55">Log out</button></header>
+<header><span class="dot"></span><a class="brand" href="/">JCER Bus Tracker</a><span style="margin-left:auto;opacity:.8">Admin</span><button id="logout" class="mini hidden" style="background:transparent;color:#fff;border-color:#ffffff55">Log out</button></header>
 <main class="wide">
 
 <div id="loginCard" class="card" style="max-width:420px;margin:24px auto">
@@ -60,6 +62,7 @@ button.mini.danger{color:var(--bad)}
       <div class="row">
         <div><label for="rsel">Route</label><select id="rsel"></select></div>
         <div><label for="rname">Route name</label><input id="rname"></div>
+        <div><label for="rbus">Bus number</label><input id="rbus" placeholder="KA 22 AA 1234"></div>
         <button class="alt" id="addRoute">Add route</button>
         <button class="alt" id="delRoute" style="color:var(--bad)">Delete route</button>
       </div>
@@ -167,7 +170,7 @@ const busIcon = L.divIcon({ html: '<div style="font-size:26px">🚌</div>', clas
 async function refreshLive() {
   try { live = await api('GET', '/api/admin/live'); } catch { return; }
   $('liveRows').innerHTML = live.map((b) => `<tr>
-    <td><b>${esc(b.routeName)}</b></td>
+    <td><b>${esc(b.routeName)}</b>${b.bus ? `<br><span class="note">${esc(b.bus)}</span>` : ''}</td>
     <td><span class="pill ${b.active ? 'on' : ''}">${b.active ? 'Running' : 'Not running'}</span></td>
     <td>${esc(b.driver || '–')}</td>
     <td>${b.last ? ago(b.last.ts) : '–'}</td>
@@ -193,7 +196,7 @@ $('liveRows').onclick = async (e) => {
 function renderRoutes() {
   $('rsel').innerHTML = R.map((r, i) => `<option value="${i}">${esc(r.name)}</option>`).join('');
   $('rsel').value = cur;
-  const r = R[cur]; $('rname').value = r.name;
+  const r = R[cur]; $('rname').value = r.name; $('rbus').value = r.bus || '';
   $('stopRows').innerHTML = r.stops.map((s, i) => `<tr>
     <td><input data-f="name" data-i="${i}" value="${esc(s.name)}"></td>
     <td><input data-f="time" data-i="${i}" value="${esc(s.time)}" placeholder="07:30" style="width:90px"></td>
@@ -203,6 +206,7 @@ function renderRoutes() {
 }
 $('rsel').onchange = () => { cur = +$('rsel').value; renderRoutes(); };
 $('rname').oninput = () => { R[cur].name = $('rname').value; $('rsel').options[cur].textContent = $('rname').value || 'Route'; };
+$('rbus').oninput = () => { R[cur].bus = $('rbus').value; };
 $('stopRows').oninput = (e) => { const { f, i } = e.target.dataset; if (f) R[cur].stops[+i][f] = e.target.value; };
 $('stopRows').onclick = (e) => {
   const { act, i } = e.target.dataset; if (!act) return;
@@ -213,7 +217,7 @@ $('stopRows').onclick = (e) => {
   renderRoutes();
 };
 $('addStop').onclick = () => { R[cur].stops.push({ name: '', time: '', lat: null, lng: null }); renderRoutes(); };
-$('addRoute').onclick = () => { R.push({ id: '', name: 'New route', stops: [{ name: 'Stop 1', time: '', lat: null, lng: null }] }); cur = R.length - 1; renderRoutes(); $('rname').select(); };
+$('addRoute').onclick = () => { R.push({ id: '', name: 'New route', bus: '', stops: [{ name: 'Stop 1', time: '', lat: null, lng: null }] }); cur = R.length - 1; renderRoutes(); $('rname').select(); };
 $('delRoute').onclick = () => {
   if (R.length <= 1) return flash('routeMsg', 'You need at least one route.', true);
   if (!confirm(`Delete "${R[cur].name}"? Click Save routes afterwards to make it permanent.`)) return;
